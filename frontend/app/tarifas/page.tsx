@@ -1,10 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Info, Loader2, Save } from "lucide-react";
+import { Loader2, Save } from "lucide-react";
 
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/input";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
+import { PageHeader } from "@/components/ui/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/states";
 import { api, ApiError, type TariffUpdate } from "@/lib/api";
 import { formatCOP, formatDate, localTodayISO } from "@/lib/format";
 import type { TariffOut } from "@/lib/types";
@@ -74,7 +79,7 @@ export default function TarifasPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <LoadingOverlay
         open={loading && !tariff}
         message="Cargando la tarifa…"
@@ -82,33 +87,24 @@ export default function TarifasPage() {
         onRetry={load}
       />
 
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Tarifas</h1>
-        <p className="text-sm text-muted-foreground">
-          Consulta la tarifa vigente y registra nuevas tarifas por kWh.
-        </p>
-      </header>
+      <PageHeader title="Tarifas" description="Consulta la tarifa vigente y registra nuevas tarifas por kWh." />
 
       {/* Tarifa vigente */}
       <section className="mb-8">
         <h2 className="mb-3 text-lg font-semibold">Tarifa vigente</h2>
 
         {loading ? (
-          <div className="h-28 animate-pulse rounded-xl border bg-muted/40" aria-hidden />
+          <Skeleton className="h-28 rounded-2xl border" />
         ) : null}
 
-        {!loading && loadError ? (
-          <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-            {loadError}
-          </div>
-        ) : null}
+        {!loading && loadError ? <ErrorState message={loadError} onRetry={load} /> : null}
 
         {!loading && !loadError && tariff ? (
-          <div className="rounded-xl border bg-card p-5 shadow-sm">
+          <div className="rounded-2xl border bg-card p-5 shadow-card sm:p-6">
             <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
               <div>
                 <p className="text-sm text-muted-foreground">Precio por kWh</p>
-                <p className="text-2xl font-bold">{formatCOP(tariff.price_per_kwh)}</p>
+                <p className="text-3xl font-bold tracking-tight text-primary tabular-nums">{formatCOP(tariff.price_per_kwh)}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Moneda</p>
@@ -121,30 +117,26 @@ export default function TarifasPage() {
             </div>
 
             {!tariff.persisted ? (
-              <div className="mt-4 flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
-                <span className="text-muted-foreground">
-                  Esta es la <strong>tarifa predeterminada</strong> (en memoria). Aún
-                  no hay ninguna tarifa guardada en la base de datos. Guarda una para
-                  fijarla.
-                </span>
-              </div>
+              <Alert variant="warning" className="mt-4">
+                Esta es la <strong>tarifa predeterminada</strong> (en memoria). Aún
+                no hay ninguna tarifa guardada en la base de datos. Guarda una para
+                fijarla.
+              </Alert>
             ) : null}
           </div>
         ) : null}
       </section>
 
       {/* Actualizar tarifa */}
-      <form onSubmit={onSubmit} className="mb-8 rounded-xl border bg-card p-5 shadow-sm">
+      <form onSubmit={onSubmit} className="reveal mb-8 rounded-2xl border bg-card p-5 shadow-card sm:p-6">
         <h2 className="mb-1 text-lg font-semibold">Registrar nueva tarifa</h2>
         <p className="mb-4 text-sm text-muted-foreground">
           Guardar no borra la tarifa anterior: se registra una nueva tarifa histórica
           con su fecha de vigencia.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Precio por kWh (COP)</span>
-            <input
+          <Field label="Precio por kWh (COP)">
+            <Input
               type="number"
               step="0.0001"
               min="0"
@@ -152,26 +144,23 @@ export default function TarifasPage() {
               value={form.price_per_kwh}
               onChange={(e) => setForm({ ...form, price_per_kwh: e.target.value })}
               placeholder="Ej. 997.92"
-              className="rounded-md border bg-background px-3 py-2"
+              
               required
             />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Vigente desde</span>
-            <input
+          </Field>
+          <Field label="Vigente desde">
+            <Input
               type="date"
               value={form.valid_from}
               onChange={(e) => setForm({ ...form, valid_from: e.target.value })}
-              className="rounded-md border bg-background px-3 py-2"
+              
               required
             />
-          </label>
+          </Field>
         </div>
 
-        {formError ? <p className="mt-3 text-sm text-destructive">{formError}</p> : null}
-        {success ? (
-          <p className="mt-3 text-sm text-green-600 dark:text-green-500">{success}</p>
-        ) : null}
+        {formError ? <Alert variant="error" className="mt-4">{formError}</Alert> : null}
+        {success ? <Alert variant="success" className="mt-4">{success}</Alert> : null}
 
         <Button type="submit" disabled={saving} className="mt-4">
           {saving ? (
@@ -186,7 +175,7 @@ export default function TarifasPage() {
       {/* Historial: pendiente de endpoint en el backend */}
       <section>
         <h2 className="mb-3 text-lg font-semibold">Historial de tarifas</h2>
-        <div className="rounded-lg border border-dashed bg-card p-6 text-sm text-muted-foreground">
+        <div className="rounded-2xl border border-dashed bg-card p-6 text-sm text-muted-foreground">
           El backend aún no expone un endpoint para listar el historial de tarifas
           (solo <code className="rounded bg-muted px-1 py-0.5">GET /api/tariff</code>{" "}
           devuelve la vigente). Esta sección queda preparada para mostrar la tabla

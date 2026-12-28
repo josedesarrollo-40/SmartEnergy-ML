@@ -100,6 +100,18 @@ Páginas: Dashboard (consume `/api/analytics/summary`), y Lecturas, Tarifas y
 Analítica (en construcción). La gráfica histórica está pendiente de un endpoint
 de serie temporal en el backend.
 
+### PWA (app instalable)
+El frontend es una PWA: manifest en `app/manifest.ts`, service worker en
+`frontend/public/sw.js` (solo se registra en producción). Solo cachea recursos
+estáticos públicos y una página `offline.html`; **nunca** respuestas de la API ni
+HTML de páginas. Las actualizaciones se avisan y se aplican cuando el usuario acepta.
+Si cambias `sw.js` u `offline.html`, sube `VERSION` en `sw.js`. Los íconos se
+regeneran con `node scripts/gen-icons.mjs` (usa `sharp`, ya incluido con Next.js).
+- **iPhone**: abrir en Safari → Compartir → *Añadir a pantalla de inicio*.
+- **Windows/macOS/Android**: en Chrome o Edge, botón *Instalar app* de la barra
+  superior (o el ícono de instalar en la barra de direcciones). En Safari de macOS:
+  Archivo → *Añadir al Dock*. Requiere HTTPS (Vercel lo da).
+
 ## Base de datos — ramas de Neon
 
 - `production`: rama principal.

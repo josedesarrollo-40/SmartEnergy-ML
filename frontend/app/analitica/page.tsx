@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
+  BarChart3,
   CloudSun,
   Coins,
   Gauge,
@@ -22,9 +23,16 @@ import {
   type WeatherConsumptionPoint,
 } from "@/components/charts/consumption-charts";
 import { StatCard } from "@/components/stat-card";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { Field, Input } from "@/components/ui/input";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
+import { PageHeader } from "@/components/ui/page-header";
 import { PaginationBar, usePagination } from "@/components/ui/pagination";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState, ErrorState } from "@/components/ui/states";
+import { buildCumulative, buildIntervals } from "@/lib/intervals";
 import { api, ApiError } from "@/lib/api";
 import {
   formatCOP,
@@ -96,31 +104,9 @@ export default function AnaliticaPage() {
       : "Acumulado del mes en curso";
 
   // Intervalos de consumo (diferencia entre lecturas consecutivas del conjunto).
-  const intervals: IntervalPoint[] = useMemo(() => {
-    const out: IntervalPoint[] = [];
-    for (let i = 1; i < readings.length; i++) {
-      const prev = readings[i - 1];
-      const cur = readings[i];
-      if (cur.value_kwh < prev.value_kwh) continue; // incoherente, se omite
-      out.push({
-        label: `${formatDateShort(prev.reading_date)} → ${formatDateShort(cur.reading_date)}`,
-        start: formatDate(prev.reading_date),
-        end: formatDate(cur.reading_date),
-        kwh: Number((cur.value_kwh - prev.value_kwh).toFixed(3)),
-      });
-    }
-    return out;
-  }, [readings]);
-
+  const intervals: IntervalPoint[] = useMemo(() => buildIntervals(readings), [readings]);
   // Lecturas acumuladas (evolución del contador).
-  const cumulative: CumulativePoint[] = useMemo(
-    () =>
-      readings.map((r) => ({
-        date: formatDateShort(r.reading_date),
-        value: r.value_kwh,
-      })),
-    [readings],
-  );
+  const cumulative: CumulativePoint[] = useMemo(() => buildCumulative(readings), [readings]);
 
   function applyFilters(e: React.FormEvent) {
     e.preventDefault();
@@ -141,7 +127,7 @@ export default function AnaliticaPage() {
   const hasData = readings.length > 0;
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <LoadingOverlay
         open={loading && !summary}
         message="Cargando la analítica…"
@@ -149,51 +135,45 @@ export default function AnaliticaPage() {
         onRetry={() => setReloadKey((k) => k + 1)}
       />
 
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Analítica</h1>
-        <p className="text-sm text-muted-foreground">
-          Consumo e indicadores a partir de las lecturas reales.
-        </p>
-      </header>
+      <PageHeader title="Analítica" description="Consumo e indicadores a partir de las lecturas reales." />
 
       {/* Indicadores (del resumen global) */}
       {summary ? (
         <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <StatCard label="Consumo del periodo" value={formatKwh(periodKwh)} hint={periodHint} icon={Activity} accent="green" />
-          <StatCard label="Promedio diario" value={`${formatKwh(summary.avg_daily_kwh)}/día`} icon={Gauge} accent="blue" />
-          <StatCard label="Costo estimado" value={formatCOP(summary.estimated_cost)} icon={Coins} accent="amber" />
-          <StatCard label="Lecturas registradas" value={String(readings.length)} icon={ListOrdered} accent="blue" />
+          <StatCard index={0} label="Consumo del periodo" value={formatKwh(periodKwh)} hint={periodHint} icon={Activity} accent="orange" />
+          <StatCard index={1} label="Promedio diario" value={`${formatKwh(summary.avg_daily_kwh)}/día`} icon={Gauge} accent="blue" />
+          <StatCard index={2} label="Costo estimado" value={formatCOP(summary.estimated_cost)} icon={Coins} accent="amber" />
+          <StatCard index={3} label="Lecturas registradas" value={String(readings.length)} icon={ListOrdered} accent="blue" />
           <StatCard
+            index={4}
             label="Proyección mensual"
             value={formatKwh(summary.monthly_projection_kwh)}
             hint="Estimación estadística (promedio × 30)"
             icon={TrendingUp}
             accent="violet"
           />
-          <StatCard label="Costo proyectado" value={formatCOP(summary.monthly_projection_cost)} icon={Wallet} accent="amber" />
+          <StatCard index={5} label="Costo proyectado" value={formatCOP(summary.monthly_projection_cost)} icon={Wallet} accent="amber" />
         </div>
       ) : null}
 
       {/* Filtros */}
-      <form onSubmit={applyFilters} className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Desde</span>
-          <input
+      <form onSubmit={applyFilters} className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border bg-card p-4 shadow-card">
+        <Field label="Desde">
+          <Input
             type="date"
             value={filters.start}
             onChange={(e) => setFilters({ ...filters, start: e.target.value })}
-            className="rounded-md border bg-background px-3 py-2"
+            
           />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Hasta</span>
-          <input
+        </Field>
+        <Field label="Hasta">
+          <Input
             type="date"
             value={filters.end}
             onChange={(e) => setFilters({ ...filters, end: e.target.value })}
-            className="rounded-md border bg-background px-3 py-2"
+            
           />
-        </label>
+        </Field>
         <Button type="submit">Aplicar filtro</Button>
         {applied ? (
           <Button type="button" variant="ghost" onClick={clearFilters}>
@@ -204,7 +184,7 @@ export default function AnaliticaPage() {
 
       {/* Costo del rango filtrado, calculado por el backend con tarifa histórica. */}
       {applied && period ? (
-        <div className="mb-4 rounded-xl border bg-card p-5 shadow-sm">
+        <div className="mb-4 rounded-2xl border bg-card p-5 shadow-card sm:p-6">
           <h2 className="mb-1 text-lg font-semibold">
             Costo del rango seleccionado
           </h2>
@@ -214,13 +194,13 @@ export default function AnaliticaPage() {
           </p>
           {period.sufficient ? (
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-lg border p-3">
+              <div className="rounded-xl border bg-background/60 p-3">
                 <p className="text-xs text-muted-foreground">Consumo</p>
                 <p className="text-xl font-bold tabular-nums">
                   {formatKwh(period.kwh)}
                 </p>
               </div>
-              <div className="rounded-lg border p-3">
+              <div className="rounded-xl border bg-background/60 p-3">
                 <p className="text-xs text-muted-foreground">Costo estimado</p>
                 <p className="text-xl font-bold tabular-nums">
                   {formatCOP(period.estimated_cost)}
@@ -228,13 +208,11 @@ export default function AnaliticaPage() {
               </div>
             </div>
           ) : (
-            <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-muted-foreground">
-              Información insuficiente para calcular este rango con las lecturas
-              disponibles.
-            </p>
+            <Alert variant="warning">Información insuficiente para calcular este rango con las lecturas
+              disponibles.</Alert>
           )}
           {period.sufficient && period.estimated ? (
-            <p className="mt-3 text-xs text-amber-600 dark:text-amber-500">
+            <p className="mt-3 text-xs text-warning">
               Incluye interpolación en los bordes:{" "}
               {Math.round(period.estimated_fraction * 100)}% del consumo es estimado.
             </p>
@@ -243,33 +221,29 @@ export default function AnaliticaPage() {
       ) : null}
 
       {applied ? (
-        <div className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-muted-foreground">
-          El consumo del primer intervalo mostrado en las gráficas se calcula a partir
+        <Alert variant="warning" className="mb-4">El consumo del primer intervalo mostrado en las gráficas se calcula a partir
           de la primera lectura dentro del rango; la lectura anterior al rango no se
           incluye. El costo del rango (arriba) sí lo entrega el backend con las
-          tarifas históricas correctas.
-        </div>
+          tarifas históricas correctas.</Alert>
       ) : null}
 
       {loading ? (
-        <div className="h-72 animate-pulse rounded-xl border bg-muted/40" aria-hidden />
+        <Skeleton className="h-72 rounded-2xl border" />
       ) : null}
 
-      {!loading && error ? (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-          {error}
-        </div>
-      ) : null}
+      {!loading && error ? <ErrorState message={error} onRetry={() => setReloadKey((k) => k + 1)} /> : null}
 
       {!loading && !error && !hasData ? (
-        <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-          No hay lecturas en este rango para graficar.
-        </div>
+        <EmptyState
+          icon={BarChart3}
+          title="No hay lecturas en este rango"
+          description="Ajusta el filtro de fechas o registra más lecturas para graficar."
+        />
       ) : null}
 
       {!loading && !error && hasData ? (
         <div className="space-y-8">
-          <section className="rounded-xl border bg-card p-5 shadow-sm">
+          <section className="rounded-2xl border bg-card p-5 shadow-card sm:p-6">
             <h2 className="mb-1 text-lg font-semibold">Consumo por intervalo</h2>
             <p className="mb-4 text-sm text-muted-foreground">
               kWh entre lecturas consecutivas. Cada barra es un intervalo, no un día.
@@ -283,7 +257,7 @@ export default function AnaliticaPage() {
             )}
           </section>
 
-          <section className="rounded-xl border bg-card p-5 shadow-sm">
+          <section className="rounded-2xl border bg-card p-5 shadow-card sm:p-6">
             <h2 className="mb-1 text-lg font-semibold">Lecturas acumuladas</h2>
             <p className="mb-4 text-sm text-muted-foreground">
               Evolución del valor del contador en el tiempo.
@@ -301,15 +275,15 @@ export default function AnaliticaPage() {
 const WEATHER_STATUS: Record<string, { label: string; style: string }> = {
   available: {
     label: "Disponible",
-    style: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+    style: "bg-success/15 text-success",
   },
   pending: {
     label: "Pendiente",
-    style: "bg-amber-500/15 text-amber-700 dark:text-amber-500",
+    style: "bg-warning/15 text-warning",
   },
   failed: {
     label: "Fallido",
-    style: "bg-red-500/15 text-red-700 dark:text-red-400",
+    style: "bg-destructive/15 text-destructive",
   },
   unavailable: {
     label: "No disponible",
@@ -333,6 +307,44 @@ function fmtTemp(v: number | null): string {
 function fmtHum(v: number | null): string {
   return v === null ? "—" : `${v.toFixed(0)} %`;
 }
+const weatherColumns: Column<IntervalWeatherRow>[] = [
+  {
+    id: "intervalo",
+    header: "Intervalo",
+    primary: true,
+    className: "whitespace-nowrap",
+    cell: (w) => `${formatDate(w.start_date)} – ${formatDate(w.end_date)}`,
+  },
+  {
+    id: "consumo",
+    header: "Consumo",
+    className: "whitespace-nowrap",
+    cell: (w) => (w.consumption_kwh === null ? "—" : formatKwh(w.consumption_kwh)),
+  },
+  {
+    id: "temp",
+    header: "Temp. prom.",
+    className: "tabular-nums",
+    cell: (w) => fmtTemp(w.temp_avg_c),
+  },
+  {
+    id: "maxmin",
+    header: "Máx / mín",
+    className: "tabular-nums text-muted-foreground",
+    cell: (w) => `${fmtTemp(w.temp_max_c)} / ${fmtTemp(w.temp_min_c)}`,
+  },
+  {
+    id: "humedad",
+    header: "Humedad",
+    className: "tabular-nums",
+    cell: (w) => fmtHum(w.humidity_avg_pct),
+  },
+  {
+    id: "estado",
+    header: "Estado",
+    cell: (w) => <WeatherStatusBadge value={w.status} />,
+  },
+];
 
 // Variables climáticas por intervalo (Open-Meteo). Los datos vienen del backend;
 // aquí solo se presentan, distinguiendo disponibles de pendientes/fallidos.
@@ -402,7 +414,7 @@ function WeatherSection() {
     <section className="mt-8">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-info/12 text-info">
             <CloudSun className="h-5 w-5" aria-hidden />
           </span>
           <div>
@@ -435,25 +447,23 @@ function WeatherSection() {
       ) : null}
 
       {loading ? (
-        <div className="h-48 animate-pulse rounded-xl border bg-muted/40" aria-hidden />
+        <Skeleton className="h-48 rounded-2xl border" />
       ) : null}
 
-      {!loading && error ? (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-          {error}
-        </div>
-      ) : null}
+      {!loading && error ? <ErrorState message={error} onRetry={load} /> : null}
 
       {!loading && !error && rows.length === 0 ? (
-        <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-          Se necesitan al menos dos lecturas para formar un intervalo con clima.
-        </div>
+        <EmptyState
+          icon={CloudSun}
+          title="Aún no hay intervalos con clima"
+          description="Se necesitan al menos dos lecturas para formar un intervalo."
+        />
       ) : null}
 
       {!loading && !error && rows.length > 0 ? (
         <div className="space-y-6">
           {hasAnyWeather ? (
-            <div className="rounded-xl border bg-card p-5 shadow-sm">
+            <div className="rounded-2xl border bg-card p-5 shadow-card sm:p-6">
               <h3 className="mb-1 text-base font-semibold">
                 Temperatura vs consumo
               </h3>
@@ -464,51 +474,16 @@ function WeatherSection() {
               <WeatherConsumptionChart data={chart} />
             </div>
           ) : (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-muted-foreground">
-              Todavía no hay datos climáticos disponibles para estos intervalos.
-              Usa &quot;Recuperar pendientes&quot; para consultarlos.
-            </div>
+            <Alert variant="warning">Todavía no hay datos climáticos disponibles para estos intervalos.
+              Usa &quot;Recuperar pendientes&quot; para consultarlos.</Alert>
           )}
 
-          <div className="overflow-x-auto rounded-lg border bg-card">
-            <table className="w-full min-w-[640px] text-sm">
-              <thead className="border-b text-left text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Intervalo</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Consumo</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Temp. prom.</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Máx / mín</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Humedad</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pager.rows.map((w) => (
-                  <tr
-                    key={`${w.start_reading_id}-${w.end_reading_id}`}
-                    className="border-b last:border-0"
-                  >
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      {formatDate(w.start_date)} – {formatDate(w.end_date)}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      {w.consumption_kwh === null
-                        ? "—"
-                        : formatKwh(w.consumption_kwh)}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums">{fmtTemp(w.temp_avg_c)}</td>
-                    <td className="px-4 py-3 tabular-nums text-muted-foreground">
-                      {fmtTemp(w.temp_max_c)} / {fmtTemp(w.temp_min_c)}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums">{fmtHum(w.humidity_avg_pct)}</td>
-                    <td className="px-4 py-3">
-                      <WeatherStatusBadge value={w.status} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            caption="Clima por intervalo"
+            data={pager.rows}
+            rowKey={(w) => `${w.start_reading_id}-${w.end_reading_id}`}
+            columns={weatherColumns}
+          />
           {rows.length > 10 ? (
             <PaginationBar
               page={pager.page}

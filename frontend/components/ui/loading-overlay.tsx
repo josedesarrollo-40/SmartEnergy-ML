@@ -61,7 +61,7 @@ export function LoadingOverlay({
       />
 
       {/* Tarjeta central */}
-      <div className="relative w-full max-w-sm rounded-2xl border bg-card p-6 text-center shadow-xl">
+      <div className="relative w-full max-w-sm rounded-2xl border bg-card p-6 text-center shadow-float">
         {isError ? (
           <>
             <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">

@@ -1,11 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Gauge, Loader2, Plus, Trash2 } from "lucide-react";
 
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { Checkbox, Field, Input } from "@/components/ui/input";
 import { LoadingOverlay } from "@/components/ui/loading-overlay";
+import { ConfirmDialog } from "@/components/ui/modal";
+import { PageHeader } from "@/components/ui/page-header";
 import { PaginationBar, usePagination } from "@/components/ui/pagination";
+import { EmptyState, ErrorState } from "@/components/ui/states";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError, type ReadingCreate } from "@/lib/api";
 import { formatDate, formatKwh, localTodayISO } from "@/lib/format";
 import type { ReadingOut } from "@/lib/types";
@@ -33,6 +40,9 @@ export default function LecturasPage() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
   const [onlyPending, setOnlyPending] = useState(false);
+  // Confirmaciones (antes window.confirm): la acción se ejecuta al aceptar.
+  const [pendingConfirm, setPendingConfirm] = useState<ReadingOut | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ReadingOut | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -80,11 +90,7 @@ export default function LecturasPage() {
   const rows = pager.rows;
 
   async function onConfirm(r: ReadingOut) {
-    const ok = window.confirm(
-      `¿Confirmas que la fecha ${formatDate(r.reading_date)} de esta lectura ` +
-        `(${formatKwh(r.value_kwh)}) es correcta?`,
-    );
-    if (!ok) return;
+    setPendingConfirm(null);
     setConfirmingId(r.id);
     try {
       await api.confirmReadingDate(r.id);
@@ -143,10 +149,7 @@ export default function LecturasPage() {
   }
 
   async function onDelete(r: ReadingOut) {
-    const ok = window.confirm(
-      `¿Eliminar la lectura del ${formatDate(r.reading_date)} (${formatKwh(r.value_kwh)})?`,
-    );
-    if (!ok) return;
+    setPendingDelete(null);
     setDeletingId(r.id);
     try {
       await api.deleteReading(r.id);
@@ -158,8 +161,81 @@ export default function LecturasPage() {
     }
   }
 
+  const columns: Column<(typeof rows)[number]>[] = [
+    {
+      id: "fecha",
+      header: "Fecha",
+      primary: true,
+      className: "whitespace-nowrap",
+      cell: ({ reading: r }) => formatDate(r.reading_date),
+    },
+    {
+      id: "hora",
+      header: "Hora",
+      className: "tabular-nums",
+      cell: ({ reading: r }) => (r.reading_time ? r.reading_time.slice(0, 5) : "—"),
+    },
+    {
+      id: "lectura",
+      header: "Lectura (kWh)",
+      cell: ({ reading: r }) => formatKwh(r.value_kwh),
+    },
+    {
+      id: "consumo",
+      header: "Consumo",
+      cell: ({ consumo }) => (consumo === null ? "—" : formatKwh(consumo)),
+    },
+    {
+      id: "confianza",
+      header: "Confianza",
+      cell: ({ reading: r }) => <ConfidenceBadge value={r.date_confidence} />,
+    },
+    {
+      id: "nota",
+      header: "Nota",
+      className: "text-muted-foreground",
+      cell: ({ reading: r }) => r.note ?? "—",
+    },
+    {
+      id: "acciones",
+      header: "Acción",
+      actions: true,
+      cell: ({ reading: r }) => (
+        <>
+          {r.date_confidence === "pending" ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPendingConfirm(r)}
+              disabled={confirmingId === r.id}
+            >
+              {confirmingId === r.id ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              ) : (
+                "Confirmar fecha"
+              )}
+            </Button>
+          ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setPendingDelete(r)}
+            disabled={deletingId === r.id}
+            aria-label="Eliminar lectura"
+          >
+            {deletingId === r.id ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <Trash2 className="h-4 w-4 text-destructive" aria-hidden />
+            )}
+          </Button>
+        </>
+      ),
+    },
+  ];
+
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <LoadingOverlay
         open={loading && readings.length === 0}
         message="Cargando lecturas…"
@@ -167,44 +243,38 @@ export default function LecturasPage() {
         onRetry={load}
       />
 
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Lecturas</h1>
-        <p className="text-sm text-muted-foreground">
-          Registra las lecturas del contador y consulta el historial.
-        </p>
-      </header>
+      <PageHeader title="Lecturas" description="Registra las lecturas del contador y consulta el historial." />
 
       {/* Formulario de registro */}
       <form
         onSubmit={onSubmit}
-        className="mb-8 rounded-xl border bg-card p-5 shadow-sm"
+        className="reveal mb-8 rounded-2xl border bg-card p-5 shadow-card sm:p-6"
       >
         <h2 className="mb-4 text-lg font-semibold">Nueva lectura</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Fecha</span>
-            <input
+          <Field label="Fecha">
+            <Input
               type="date"
               value={form.reading_date}
               onChange={(e) => setForm({ ...form, reading_date: e.target.value })}
-              className="rounded-md border bg-background px-3 py-2"
+              
               required
             />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Hora real (opcional)</span>
+          </Field>
+          <Field label="Hora real (opcional)">
             <div className="flex gap-2">
-              <input
+              <Input
                 type="time"
                 step="1"
                 value={form.reading_time}
                 onChange={(e) => setForm({ ...form, reading_time: e.target.value })}
-                className="w-full rounded-md border bg-background px-3 py-2"
+                className="w-full"
               />
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
+                className="h-10 shrink-0"
                 onClick={() =>
                   setForm({
                     ...form,
@@ -215,10 +285,9 @@ export default function LecturasPage() {
                 Ahora
               </Button>
             </div>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Lectura del medidor (kWh)</span>
-            <input
+          </Field>
+          <Field label="Lectura del medidor (kWh)">
+            <Input
               type="number"
               step="0.001"
               min="0"
@@ -226,25 +295,23 @@ export default function LecturasPage() {
               value={form.value_kwh}
               onChange={(e) => setForm({ ...form, value_kwh: e.target.value })}
               placeholder="Ej. 1234.5"
-              className="rounded-md border bg-background px-3 py-2"
+              
               required
             />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Nota (opcional)</span>
-            <input
+          </Field>
+          <Field label="Nota (opcional)">
+            <Input
               type="text"
               value={form.note}
               onChange={(e) => setForm({ ...form, note: e.target.value })}
               placeholder="Opcional"
-              className="rounded-md border bg-background px-3 py-2"
+              
             />
-          </label>
+          </Field>
         </div>
 
         <label className="mt-4 flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={form.observed_now}
             onChange={(e) => setForm({ ...form, observed_now: e.target.checked })}
             className="mt-0.5"
@@ -273,12 +340,8 @@ export default function LecturasPage() {
           </div>
         ) : null}
 
-        {formError ? (
-          <p className="mt-3 text-sm text-destructive">{formError}</p>
-        ) : null}
-        {success ? (
-          <p className="mt-3 text-sm text-green-600 dark:text-green-500">{success}</p>
-        ) : null}
+        {formError ? <Alert variant="error" className="mt-4">{formError}</Alert> : null}
+        {success ? <Alert variant="success" className="mt-4">{success}</Alert> : null}
 
         <Button type="submit" disabled={submitting} className="mt-4">
           {submitting ? (
@@ -292,11 +355,10 @@ export default function LecturasPage() {
 
       {/* Historial */}
       <section>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Historial</h2>
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={onlyPending}
               onChange={(e) => setOnlyPending(e.target.checked)}
             />
@@ -305,96 +367,35 @@ export default function LecturasPage() {
         </div>
 
         {loading ? (
-          <div className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">
-            Cargando lecturas…
+          <div className="space-y-3" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-16 rounded-2xl border" />
+            ))}
           </div>
         ) : null}
-
-        {!loading && listError ? (
-          <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-            {listError}
-          </div>
-        ) : null}
-
+        {!loading && listError ? <ErrorState message={listError} onRetry={load} /> : null}
         {!loading && !listError && readings.length === 0 ? (
-          <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-            Todavía no hay lecturas registradas.
-          </div>
+          <EmptyState
+            icon={Gauge}
+            title="Todavía no hay lecturas registradas"
+            description="Usa el formulario de arriba para registrar la primera lectura del contador."
+          />
         ) : null}
-
         {!loading && !listError && readings.length > 0 && filtered.length === 0 ? (
-          <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-            No hay lecturas pendientes con el filtro actual.
-          </div>
+          <EmptyState
+            icon={Gauge}
+            title="No hay lecturas pendientes"
+            description="No hay lecturas pendientes con el filtro actual."
+          />
         ) : null}
-
         {!loading && !listError && filtered.length > 0 ? (
-          <div className="overflow-x-auto rounded-lg border bg-card">
-            <table className="w-full min-w-[720px] text-sm">
-              <thead className="border-b text-left text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Fecha</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Hora</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Lectura (kWh)</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Consumo</th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">Confianza</th>
-                  <th className="px-4 py-3 font-medium">Nota</th>
-                  <th className="px-4 py-3 font-medium text-right whitespace-nowrap">Acción</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(({ reading: r, consumo }) => (
-                  <tr key={r.id} className="border-b last:border-0">
-                    <td className="px-4 py-3 whitespace-nowrap">{formatDate(r.reading_date)}</td>
-                    <td className="px-4 py-3 tabular-nums">
-                      {r.reading_time ? r.reading_time.slice(0, 5) : "—"}
-                    </td>
-                    <td className="px-4 py-3">{formatKwh(r.value_kwh)}</td>
-                    <td className="px-4 py-3">
-                      {consumo === null ? "—" : formatKwh(consumo)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <ConfidenceBadge value={r.date_confidence} />
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">{r.note ?? "—"}</td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        {r.date_confidence === "pending" ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => onConfirm(r)}
-                            disabled={confirmingId === r.id}
-                          >
-                            {confirmingId === r.id ? (
-                              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                            ) : (
-                              "Confirmar fecha"
-                            )}
-                          </Button>
-                        ) : null}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => onDelete(r)}
-                          disabled={deletingId === r.id}
-                          aria-label="Eliminar lectura"
-                        >
-                          {deletingId === r.id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                          ) : (
-                            <Trash2 className="h-4 w-4 text-destructive" aria-hidden />
-                          )}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            caption="Historial de lecturas"
+            data={rows}
+            rowKey={(x) => x.reading.id}
+            columns={columns}
+          />
         ) : null}
-
         {/* Paginación */}
         {!loading && !listError && filtered.length > 0 ? (
           <PaginationBar
@@ -406,14 +407,39 @@ export default function LecturasPage() {
           />
         ) : null}
       </section>
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => pendingConfirm && onConfirm(pendingConfirm)}
+        title="Confirmar fecha de la lectura"
+        description={
+          pendingConfirm
+            ? `¿Confirmas que la fecha ${formatDate(pendingConfirm.reading_date)} de esta lectura (${formatKwh(pendingConfirm.value_kwh)}) es correcta?`
+            : undefined
+        }
+        confirmLabel="Confirmar fecha"
+      />
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => pendingDelete && onDelete(pendingDelete)}
+        title="Eliminar lectura"
+        description={
+          pendingDelete
+            ? `¿Eliminar la lectura del ${formatDate(pendingDelete.reading_date)} (${formatKwh(pendingDelete.value_kwh)})?`
+            : undefined
+        }
+        confirmLabel="Eliminar"
+        destructive
+      />
     </div>
   );
 }
 
 const CONFIDENCE_STYLE: Record<string, string> = {
-  verified: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-  confirmed: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
-  inferred: "bg-amber-500/15 text-amber-700 dark:text-amber-500",
+  verified: "bg-success/15 text-success",
+  confirmed: "bg-info/15 text-info",
+  inferred: "bg-warning/15 text-warning",
   pending: "bg-muted text-muted-foreground",
 };
 

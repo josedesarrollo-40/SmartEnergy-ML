@@ -26,6 +26,9 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -45,90 +48,206 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --shadow-card: var(--shadow-card-v);
+  --shadow-float: var(--shadow-float-v);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/*
+ * Sistema visual SmartEnergy ML
+ * - Marca: naranja energía. Neutros cálidos (matiz ~50-70) en ambos temas.
+ * - --primary se usa para texto y botones (contraste AA con --primary-foreground).
+ * - Escala de radios: sm 0.5 · md 0.7 · lg 0.875 (base) · xl 1.2 · 2xl 1.6 rem.
+ * - Espaciado: escala de 4px de Tailwind; secciones 24-32px, tarjetas 20-24px.
+ */
 :root {
-  /* Fondo general gris muy claro; tarjetas blancas. */
-  --background: oklch(0.985 0.002 247);
-  --foreground: oklch(0.21 0.03 257);
+  --background: oklch(0.982 0.004 70);
+  --foreground: oklch(0.22 0.015 50);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.03 257);
+  --card-foreground: oklch(0.22 0.015 50);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.03 257);
-  /* Azul energía como color primario. */
-  --primary: oklch(0.55 0.17 250);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.96 0.01 247);
-  --secondary-foreground: oklch(0.3 0.03 257);
-  --muted: oklch(0.96 0.01 247);
-  --muted-foreground: oklch(0.52 0.02 257);
-  /* Verde energía como acento. */
-  --accent: oklch(0.95 0.05 160);
-  --accent-foreground: oklch(0.3 0.08 160);
-  --destructive: oklch(0.58 0.22 27);
-  --border: oklch(0.92 0.005 247);
-  --input: oklch(0.92 0.005 247);
-  --ring: oklch(0.55 0.17 250);
-  /* Gráficas: azul, verde, cian, ámbar, violeta. */
-  --chart-1: oklch(0.55 0.17 250);
-  --chart-2: oklch(0.6 0.15 160);
-  --chart-3: oklch(0.65 0.13 200);
-  --chart-4: oklch(0.75 0.15 80);
-  --chart-5: oklch(0.55 0.18 300);
-  --radius: 0.75rem;
-  /* Sidebar oscuro. */
-  --sidebar: oklch(0.23 0.03 257);
-  --sidebar-foreground: oklch(0.92 0.01 247);
-  --sidebar-primary: oklch(0.55 0.17 250);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.3 0.03 257);
-  --sidebar-accent-foreground: oklch(0.98 0 0);
-  --sidebar-border: oklch(0.3 0.02 257);
-  --sidebar-ring: oklch(0.55 0.17 250);
+  --popover-foreground: oklch(0.22 0.015 50);
+
+  --primary: oklch(0.58 0.19 42);
+  --primary-foreground: oklch(0.99 0.005 70);
+  --secondary: oklch(0.955 0.01 70);
+  --secondary-foreground: oklch(0.3 0.02 50);
+  --muted: oklch(0.96 0.007 70);
+  --muted-foreground: oklch(0.5 0.02 55);
+  --accent: oklch(0.96 0.035 65);
+  --accent-foreground: oklch(0.42 0.14 42);
+  --destructive: oklch(0.55 0.22 27);
+  --success: oklch(0.52 0.13 160);
+  --warning: oklch(0.6 0.15 75);
+  --info: oklch(0.52 0.13 235);
+  --border: oklch(0.915 0.008 70);
+  --input: oklch(0.89 0.01 70);
+  --ring: oklch(0.65 0.18 45);
+
+  /* Gráficas: naranja, turquesa, ámbar, azul, violeta. */
+  --chart-1: oklch(0.67 0.19 47);
+  --chart-2: oklch(0.62 0.11 195);
+  --chart-3: oklch(0.78 0.15 85);
+  --chart-4: oklch(0.58 0.14 255);
+  --chart-5: oklch(0.58 0.17 305);
+  --chart-grid: oklch(0.9 0.008 70);
+  --chart-axis: oklch(0.5 0.02 55);
+
+  --radius: 0.875rem;
+
+  --sidebar: oklch(0.995 0.003 70);
+  --sidebar-foreground: oklch(0.3 0.02 50);
+  --sidebar-primary: oklch(0.58 0.19 42);
+  --sidebar-primary-foreground: oklch(0.99 0.005 70);
+  --sidebar-accent: oklch(0.965 0.03 65);
+  --sidebar-accent-foreground: oklch(0.42 0.14 42);
+  --sidebar-border: oklch(0.915 0.008 70);
+  --sidebar-ring: oklch(0.65 0.18 45);
+
+  --glass-bg: oklch(1 0 0 / 68%);
+  --glass-border: oklch(0.22 0.015 50 / 8%);
+
+  --shadow-card-v: 0 1px 2px oklch(0.25 0.03 50 / 5%), 0 4px 16px oklch(0.25 0.03 50 / 4%);
+  --shadow-float-v: 0 8px 30px oklch(0.25 0.03 50 / 12%);
+  --glow-primary: oklch(0.7 0.19 47 / 25%);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
+  --background: oklch(0.155 0.008 50);
+  --foreground: oklch(0.965 0.005 70);
+  --card: oklch(0.2 0.009 50);
+  --card-foreground: oklch(0.965 0.005 70);
+  --popover: oklch(0.225 0.01 50);
+  --popover-foreground: oklch(0.965 0.005 70);
+
+  --primary: oklch(0.74 0.17 52);
+  --primary-foreground: oklch(0.2 0.03 45);
+  --secondary: oklch(0.26 0.01 50);
+  --secondary-foreground: oklch(0.95 0.005 70);
+  --muted: oklch(0.25 0.01 50);
+  --muted-foreground: oklch(0.72 0.015 65);
+  --accent: oklch(0.3 0.05 50);
+  --accent-foreground: oklch(0.87 0.1 60);
+  --destructive: oklch(0.7 0.19 22);
+  --success: oklch(0.74 0.14 160);
+  --warning: oklch(0.8 0.14 80);
+  --info: oklch(0.72 0.12 235);
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.74 0.17 52);
+
+  --chart-1: oklch(0.76 0.17 55);
+  --chart-2: oklch(0.76 0.11 195);
+  --chart-3: oklch(0.84 0.14 90);
+  --chart-4: oklch(0.72 0.13 255);
+  --chart-5: oklch(0.72 0.15 305);
+  --chart-grid: oklch(1 0 0 / 9%);
+  --chart-axis: oklch(0.72 0.015 65);
+
+  --sidebar: oklch(0.175 0.009 50);
+  --sidebar-foreground: oklch(0.88 0.008 70);
+  --sidebar-primary: oklch(0.74 0.17 52);
+  --sidebar-primary-foreground: oklch(0.2 0.03 45);
+  --sidebar-accent: oklch(0.27 0.03 50);
+  --sidebar-accent-foreground: oklch(0.9 0.09 62);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.74 0.17 52);
+
+  --glass-bg: oklch(0.2 0.009 50 / 62%);
+  --glass-border: oklch(1 0 0 / 10%);
+
+  --shadow-card-v: 0 1px 2px oklch(0 0 0 / 30%), 0 4px 18px oklch(0 0 0 / 22%);
+  --shadow-float-v: 0 10px 36px oklch(0 0 0 / 50%);
+  --glow-primary: oklch(0.74 0.17 52 / 22%);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
     @apply font-sans;
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground;
+    /* Halo de marca muy sutil en la parte superior. */
+    background-image: radial-gradient(
+      60rem 28rem at 85% -10%,
+      var(--glow-primary),
+      transparent 70%
+    );
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 28%, transparent);
+  }
+}
+
+/* Superficie "glass" para barras flotantes, popovers y overlays. */
+.glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+}
+
+/* Entrada de tarjetas y secciones. --i escalona los elementos (60 ms c/u, máx. 8). */
+@keyframes se-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.reveal {
+  animation: se-reveal 0.5s var(--ease-out-soft) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 60ms);
+}
+
+/* Barra de progreso indeterminada (sin porcentaje inventado). */
+@keyframes se-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+/* Shimmer para skeletons. */
+@keyframes se-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* iOS hace zoom al enfocar campos con fuente < 16px. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Movimiento reducido: sin animaciones ni transiciones decorativas. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
