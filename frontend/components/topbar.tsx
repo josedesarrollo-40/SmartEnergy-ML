@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/logo";
 import { navItems } from "@/components/nav-items";
-import { InstallButton } from "@/components/pwa/install-button";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 
 /** Barra superior flotante con efecto glass. */
@@ -28,7 +27,6 @@ export function Topbar() {
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <InstallButton />
           <ThemeToggle />
         </div>
       </header>
