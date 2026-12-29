@@ -17,6 +17,7 @@ import { ThemeProvider } from "@/components/theme/theme-provider";
 import { ThemeScript } from "@/components/theme/theme-script";
 import { PwaProvider } from "@/components/pwa/pwa-provider";
 import { UpdateToast } from "@/components/pwa/update-toast";
+import { BackendStatusProvider } from "@/components/backend/backend-status-provider";
 
 export const metadata: Metadata = {
   title: "SmartEnergy ML",
@@ -58,7 +59,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         <ThemeProvider>
           <PwaProvider>
-            <AppShell>{children}</AppShell>
+            <BackendStatusProvider>
+              <AppShell>{children}</AppShell>
+            </BackendStatusProvider>
             <UpdateToast />
           </PwaProvider>
         </ThemeProvider>

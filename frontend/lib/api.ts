@@ -1,5 +1,7 @@
 // Cliente HTTP al backend FastAPI. La URL viene de NEXT_PUBLIC_API_URL.
 import { localTodayISO } from "@/lib/format";
+import { ApiError, type RequestInitLite } from "@/lib/backend/core";
+import { API_URL, backend } from "@/lib/backend/instance";
 import type {
   DataQualityOut,
   IntervalWeatherRow,
@@ -21,53 +23,10 @@ export interface InvoiceCreate {
   notes?: string | null;
 }
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://127.0.0.1:8000";
+export { ApiError };
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    public status?: number,
-  ) {
-    super(message);
-    this.name = "ApiError";
-  }
-}
-
-async function extractDetail(res: Response): Promise<string> {
-  try {
-    const body = await res.json();
-    const d = body?.detail;
-    if (typeof d === "string") return d;
-    // FastAPI 422: detail es una lista de errores de validación.
-    if (Array.isArray(d) && d.length > 0) {
-      return d
-        .map((e) => e?.msg ?? "Dato inválido")
-        .join("; ");
-    }
-  } catch {
-    /* sin cuerpo JSON */
-  }
-  return `Error ${res.status}`;
-}
-
-async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}${path}`, {
-      ...init,
-      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-      cache: "no-store",
-    });
-  } catch {
-    throw new ApiError(
-      "No se pudo conectar con el servidor. ¿Está corriendo el backend?",
-    );
-  }
-  if (!res.ok) {
-    throw new ApiError(await extractDetail(res), res.status);
-  }
-  return res.json() as Promise<T>;
+function getJson<T>(path: string, init?: RequestInitLite): Promise<T> {
+  return backend.request<T>(path, init);
 }
 
 export interface ReadingCreate {
@@ -85,15 +44,7 @@ export interface TariffUpdate {
 }
 
 async function del(path: string): Promise<void> {
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}${path}`, { method: "DELETE", cache: "no-store" });
-  } catch {
-    throw new ApiError("No se pudo conectar con el servidor.");
-  }
-  if (!res.ok && res.status !== 204) {
-    throw new ApiError(await extractDetail(res), res.status);
-  }
+  await backend.request<void>(path, { method: "DELETE" });
 }
 
 export const api = {

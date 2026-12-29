@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PaginationBar, usePagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
+import { useOnBackendRecovered } from "@/components/backend/backend-status-provider";
 import { api, ApiError, type InvoiceCreate } from "@/lib/api";
 import { formatCOP, formatDate, formatKwh } from "@/lib/format";
 import type { InvoiceComparisonOut, InvoiceOut, PeriodConsumptionOut } from "@/lib/types";
@@ -67,6 +68,10 @@ export default function FacturasPage() {
   useEffect(() => {
     load();
   }, [load]);
+  // Tras una indisponibilidad del backend, recarga solo si quedó un error.
+  useOnBackendRecovered(() => {
+    if (listError) load();
+  });
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();

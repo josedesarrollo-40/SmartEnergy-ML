@@ -10,6 +10,7 @@ import { LoadingOverlay } from "@/components/ui/loading-overlay";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
+import { useOnBackendRecovered } from "@/components/backend/backend-status-provider";
 import { api, ApiError, type TariffUpdate } from "@/lib/api";
 import { formatCOP, formatDate, localTodayISO } from "@/lib/format";
 import type { TariffOut } from "@/lib/types";
@@ -41,6 +42,10 @@ export default function TarifasPage() {
   useEffect(() => {
     load();
   }, [load]);
+  // Tras una indisponibilidad del backend, recarga solo si quedó un error.
+  useOnBackendRecovered(() => {
+    if (loadError) load();
+  });
 
   // Fecha de vigencia por defecto = hoy, solo en el cliente.
   useEffect(() => {

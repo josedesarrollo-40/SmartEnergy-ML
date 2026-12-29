@@ -22,6 +22,7 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buildIntervals } from "@/lib/intervals";
 import { api, ApiError } from "@/lib/api";
+import { useOnBackendRecovered } from "@/components/backend/backend-status-provider";
 import { formatCOP, formatDate, formatKwh, monthLabelFrom } from "@/lib/format";
 import type { DataQualityOut, PeriodConsumptionOut, ReadingOut, SummaryOut } from "@/lib/types";
 
@@ -82,6 +83,10 @@ export default function DashboardPage() {
       active = false;
     };
   }, [reloadKey]);
+  // Tras una indisponibilidad del backend, recarga solo si quedó un error.
+  useOnBackendRecovered(() => {
+    if (error) setReloadKey((k) => k + 1);
+  });
 
   const hasReadings = data?.last_reading_date != null;
   // Últimos 12 intervalos (mismo cálculo que en Analítica).

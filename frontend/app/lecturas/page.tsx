@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PaginationBar, usePagination } from "@/components/ui/pagination";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useOnBackendRecovered } from "@/components/backend/backend-status-provider";
 import { api, ApiError, type ReadingCreate } from "@/lib/api";
 import { formatDate, formatKwh, localTodayISO } from "@/lib/format";
 import type { ReadingOut } from "@/lib/types";
@@ -59,6 +60,10 @@ export default function LecturasPage() {
   useEffect(() => {
     load();
   }, [load]);
+  // Tras una indisponibilidad del backend, recarga solo si quedó un error.
+  useOnBackendRecovered(() => {
+    if (listError) load();
+  });
 
   // Fecha por defecto = hoy, solo en el cliente.
   useEffect(() => {

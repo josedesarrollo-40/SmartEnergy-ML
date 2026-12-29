@@ -33,6 +33,7 @@ import { PaginationBar, usePagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { buildCumulative, buildIntervals } from "@/lib/intervals";
+import { useOnBackendRecovered } from "@/components/backend/backend-status-provider";
 import { api, ApiError } from "@/lib/api";
 import {
   formatCOP,
@@ -95,6 +96,10 @@ export default function AnaliticaPage() {
   useEffect(() => {
     load();
   }, [load, reloadKey]);
+  // Tras una indisponibilidad del backend, recarga solo si quedó un error.
+  useOnBackendRecovered(() => {
+    if (error) setReloadKey((k) => k + 1);
+  });
 
   const periodKwh =
     monthToDate && monthToDate.sufficient ? monthToDate.kwh : summary?.total_kwh ?? 0;
