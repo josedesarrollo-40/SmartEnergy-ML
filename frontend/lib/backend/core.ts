@@ -240,6 +240,8 @@ export class BackendMonitor {
   private waiter: Deferred | null = null;
   private kick: (() => void) | null = null;
   private checking: Promise<void> | null = null;
+  /** Instante en que la espera actual se rinde ("unreachable"). */
+  private deadline = 0;
 
   private readonly cfg: MonitorCfg;
 
@@ -288,6 +290,9 @@ export class BackendMonitor {
   retryNow(): void {
     if (this.snap.status === "online") return;
     if (this.running) {
+      // Acción del usuario o regreso a primer plano: el plazo se reinicia, para que
+      // el tiempo pasado en segundo plano no cuente como espera agotada.
+      this.deadline = this.cfg.now() + this.cfg.maxWaitMs;
       this.kick?.();
       return;
     }
@@ -379,7 +384,7 @@ export class BackendMonitor {
 
   private async loop() {
     try {
-      let deadline = this.cfg.now() + this.cfg.maxWaitMs;
+      this.deadline = this.cfg.now() + this.cfg.maxWaitMs;
       let attempt = 0;
       for (;;) {
         const ok = await this.probe();
@@ -391,8 +396,8 @@ export class BackendMonitor {
         if (this.status() === "online") return; // otra vía ya lo recuperó
         const online = this.cfg.isOnline();
         // El tiempo sin red del dispositivo no cuenta para rendirse.
-        if (!online) deadline = this.cfg.now() + this.cfg.maxWaitMs;
-        if (this.cfg.now() >= deadline) {
+        if (!online) this.deadline = this.cfg.now() + this.cfg.maxWaitMs;
+        if (this.cfg.now() >= this.deadline) {
           this.set({ status: "unreachable", attempts: attempt });
           const w = this.waiter;
           this.waiter = null;

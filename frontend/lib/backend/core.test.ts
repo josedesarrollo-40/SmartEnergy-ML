@@ -26,6 +26,14 @@ type Handler = (c: Call) => Reply | Promise<Reply>;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const text = (body: string, status: number) => new Response(body, { status });
+/** Espera el rechazo de la promesa y devuelve el ApiError (falla si resuelve). */
+const fail = (p: Promise<unknown>) =>
+  p.then(
+    () => {
+      throw new Error("se esperaba un error y la petición tuvo éxito");
+    },
+    (e) => e as ApiError,
+  );
 const down = () => new TypeError("Load failed"); // lo que lanza fetch en Safari sin respuesta/CORS
 
 function harness(
@@ -68,6 +76,7 @@ function harness(
       : async (ms: number) => {
           sleeps.push(ms);
           clock += ms;
+          await new Promise((r) => setImmediate(r)); // cede el bucle de eventos
         };
   const backend = createBackend({
     baseUrl: BASE,
@@ -200,7 +209,7 @@ describe("backend dormido, despertando y recuperación automática", () => {
 
   it("si se agota la espera máxima pasa a 'unreachable' y el GET falla con error temporal; retryNow reanuda", async () => {
     let awake = false;
-    const h = harness((c) => (awake ? json({ ok: 1 }) : down()), { cfg: { maxWaitMs: 20_000 } });
+    const h = harness(() => (awake ? json({ ok: 1 }) : down()), { cfg: { maxWaitMs: 20_000 } });
     await assert.rejects(
       h.backend.request("/api/x"),
       (e: ApiError) => e instanceof ApiError && e.temporary && e.kind === "unreachable",
@@ -211,6 +220,25 @@ describe("backend dormido, despertando y recuperación automática", () => {
     await h.backend.monitor.waitUntilOnline();
     assert.equal(h.backend.monitor.getSnapshot().status, "online");
     assert.deepEqual(await h.backend.request("/api/x"), { ok: 1 });
+  });
+
+  it("tras un largo rato en segundo plano, volver no se rinde de inmediato: el plazo se reinicia", async () => {
+    let awake = false;
+    const h = harness((c) => (c.path === "/health" ? (awake ? json({}) : down()) : json({})), {
+      sleep: "manual",
+      cfg: { maxWaitMs: 180_000 },
+    });
+    h.backend.monitor.reportFailure();
+    await h.tick();
+    assert.equal(h.backend.monitor.getSnapshot().status, "waking");
+    h.advance(10 * 60_000); // 10 min con la PWA suspendida
+    h.backend.monitor.retryNow(); // vuelve a primer plano; el backend aún arranca
+    await h.tick();
+    assert.equal(h.backend.monitor.getSnapshot().status, "waking", "no debe pasar a 'unreachable'");
+    awake = true;
+    h.backend.monitor.retryNow();
+    await h.backend.monitor.waitUntilOnline();
+    assert.equal(h.backend.monitor.getSnapshot().status, "online");
   });
 
   it("un GET nuevo mientras está en espera no se envía hasta que haya recuperación", async () => {
@@ -232,7 +260,7 @@ describe("backend dormido, despertando y recuperación automática", () => {
 describe("pérdida de conexión", () => {
   it("sin red: estado 'offline', el GET espera y se completa al volver la red", async () => {
     let online = false;
-    const h = harness((c) => (online ? json({ ok: 1 }) : down()), {
+    const h = harness(() => (online ? json({ ok: 1 }) : down()), {
       sleep: "manual",
       online: () => online,
     });
@@ -247,7 +275,7 @@ describe("pérdida de conexión", () => {
 
   it("el tiempo sin red no cuenta para rendirse", async () => {
     let online = false;
-    const h = harness((c) => (online ? json({ ok: 1 }) : down()), {
+    const h = harness(() => (online ? json({ ok: 1 }) : down()), {
       online: () => online,
       cfg: { maxWaitMs: 5_000 },
     });
@@ -264,11 +292,12 @@ describe("pérdida de conexión", () => {
     assert.deepEqual(await p, { ok: 1 });
   });
 
-  it("error de red en un GET: mensaje distinto para offline y para backend inalcanzable", async () => {
-    const off = harness(() => down(), { online: () => false, cfg: { maxWaitMs: 1 }, sleep: "instant" });
+  it("mensajes distintos: sin red (offline) frente a backend inalcanzable", async () => {
+    // Sin red un GET espera indefinidamente (por diseño); el mensaje se comprueba con una escritura.
+    const off = harness(() => down(), { online: () => false, sleep: "manual" });
     const unr = harness(() => down(), { cfg: { maxWaitMs: 1 } });
-    const e1 = await off.backend.request("/api/x").catch((e) => e);
-    const e2 = await unr.backend.request("/api/x").catch((e) => e);
+    const e1 = await fail(off.backend.request("/api/x", { method: "POST", body: "{}" }));
+    const e2 = await fail(unr.backend.request("/api/x"));
     assert.equal(e1.kind, "offline");
     assert.match(e1.message, /Sin conexión a internet/);
     assert.equal(e2.kind, "unreachable");
@@ -282,7 +311,7 @@ describe("pérdida de conexión", () => {
 describe("errores reales del servidor (sin reintentos ni pantalla de espera)", () => {
   it("500: error real, una sola petición, estado sigue online, mensaje no habla de conexión", async () => {
     const h = harness(() => text("Internal Server Error", 500));
-    const e = await h.backend.request("/api/x").catch((x) => x);
+    const e = await fail(h.backend.request("/api/x"));
     assert.equal(e.kind, "server");
     assert.equal(e.status, 500);
     assert.equal(e.temporary, false);
@@ -301,7 +330,7 @@ describe("errores reales del servidor (sin reintentos ni pantalla de espera)", (
     ];
     for (const [status, body, re] of cases) {
       const h = harness(() => json(body, status));
-      const e = await h.backend.request("/api/x").catch((x) => x);
+      const e = await fail(h.backend.request("/api/x"));
       assert.equal(e.kind, "client", `status ${status}`);
       assert.equal(e.status, status);
       assert.equal(e.temporary, false);
@@ -321,7 +350,7 @@ describe("errores reales del servidor (sin reintentos ni pantalla de espera)", (
 
   it("200 con cuerpo no JSON: error 'invalid', sin reintento", async () => {
     const h = harness(() => text("<html>", 200));
-    const e = await h.backend.request("/api/x").catch((x) => x);
+    const e = await fail(h.backend.request("/api/x"));
     assert.equal(e.kind, "invalid");
     assert.equal(h.calls.length, 1);
   });
@@ -332,7 +361,7 @@ describe("errores reales del servidor (sin reintentos ni pantalla de espera)", (
 describe("timeout", () => {
   it("GET sin respuesta: aborta, marca 'timeout', sondea y reintenta de forma acotada", async () => {
     const h = harness((c) => (c.path === "/health" ? json({}) : "hang"), { cfg: { maxRecoveryRetries: 1 } });
-    const e = await h.backend.request("/api/x").catch((x) => x);
+    const e = await fail(h.backend.request("/api/x"));
     assert.equal(e.kind, "timeout");
     assert.equal(e.temporary, true);
     assert.equal(h.api().length, 2, "intento inicial + 1 reintento tras recuperación");
@@ -347,7 +376,7 @@ describe("timeout", () => {
 
   it("escritura que expira: un solo intento, marcada como no confirmada", async () => {
     const h = harness((c) => (c.path === "/health" ? json({}) : "hang"));
-    const e = await h.backend.request("/api/readings", { method: "POST", body: "{}" }).catch((x) => x);
+    const e = await fail(h.backend.request("/api/readings", { method: "POST", body: "{}" }));
     assert.equal(e.kind, "timeout");
     assert.equal(e.unconfirmed, true);
     assert.match(e.message, /No se pudo confirmar/);
@@ -391,7 +420,7 @@ describe("POST, PUT, PATCH y DELETE no se reintentan automáticamente", () => {
   for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
     it(`${method}: fallo de red → 1 solo envío, sin duplicar aunque el backend se recupere`, async () => {
       const h = harness((c) => (c.path === "/health" ? json({}) : down()));
-      const e = await h.backend.request("/api/x", { method, body: method === "DELETE" ? undefined : "{}" }).catch((x) => x);
+      const e = await fail(h.backend.request("/api/x", { method, body: method === "DELETE" ? undefined : "{}" }));
       assert.ok(e instanceof ApiError);
       assert.equal(e.unconfirmed, true);
       assert.equal(e.temporary, true);
@@ -405,7 +434,7 @@ describe("POST, PUT, PATCH y DELETE no se reintentan automáticamente", () => {
 
     it(`${method}: respuesta 503 → 1 solo envío, no confirmada`, async () => {
       const h = harness((c) => (c.path === "/health" ? json({}) : text("down", 503)));
-      const e = await h.backend.request("/api/x", { method }).catch((x) => x);
+      const e = await fail(h.backend.request("/api/x", { method }));
       assert.equal(e.unconfirmed, true);
       await h.backend.monitor.waitUntilOnline();
       await h.tick();
@@ -415,7 +444,7 @@ describe("POST, PUT, PATCH y DELETE no se reintentan automáticamente", () => {
     it(`${method}: con el backend en espera NO se envía (los datos no se pierden ni se duplican)`, async () => {
       const h = harness((c) => (c.path === "/health" ? down() : json({})), { sleep: "manual" });
       h.backend.monitor.reportFailure();
-      const e = await h.backend.request("/api/x", { method }).catch((x) => x);
+      const e = await fail(h.backend.request("/api/x", { method }));
       assert.equal(e.unconfirmed, false);
       assert.match(e.message, /No se envió nada/);
       assert.match(e.message, /tus datos siguen en el formulario/);
@@ -492,7 +521,7 @@ describe("subidas de archivos", () => {
     const h = uploadHarness((c) => (c.path === "/health" ? down() : json({})));
     const p = h.backend.upload(`${BASE}/api/up`, file);
     xhr().onerror?.();
-    const e = await p.catch((x) => x);
+    const e = await fail(p);
     assert.ok(e instanceof UploadError);
     assert.equal(e.unconfirmed, true);
     assert.equal(e.kind, "unreachable");
@@ -507,7 +536,7 @@ describe("subidas de archivos", () => {
     const h = uploadHarness();
     const p = h.backend.upload(`${BASE}/api/up`, file);
     xhr().ontimeout?.();
-    const e = await p.catch((x) => x);
+    const e = await fail(p);
     assert.equal(e.kind, "timeout");
     assert.equal(e.unconfirmed, true);
     assert.equal(xhr().sends, 1);
@@ -517,7 +546,7 @@ describe("subidas de archivos", () => {
     const h = uploadHarness();
     const p = h.backend.upload(`${BASE}/api/up`, file);
     xhr().respond(503, "starting");
-    const e = await p.catch((x) => x);
+    const e = await fail(p);
     assert.equal(e.unconfirmed, true);
     assert.equal(e.kind, "unavailable");
     assert.equal(FakeXhr.instances.length, 1);
@@ -529,7 +558,7 @@ describe("subidas de archivos", () => {
       FakeXhr.instances = [];
       const p = h.backend.upload(`${BASE}/api/up`, file);
       FakeXhr.instances[0].respond(status, '{"detail":"archivo inválido"}');
-      const e = await p.catch((x) => x);
+      const e = await fail(p);
       assert.equal(e.kind, kind);
       assert.equal(e.unconfirmed, false);
       assert.equal(h.backend.monitor.getSnapshot().status, "online");
@@ -540,7 +569,7 @@ describe("subidas de archivos", () => {
   it("con el backend en espera no se envía el archivo", async () => {
     const h = uploadHarness((c) => (c.path === "/health" ? down() : json({})));
     h.backend.monitor.reportFailure();
-    const e = await h.backend.upload(`${BASE}/api/up`, file).catch((x) => x);
+    const e = await fail(h.backend.upload(`${BASE}/api/up`, file));
     assert.ok(e instanceof UploadError);
     assert.match(e.message, /No se envió el archivo/);
     assert.equal(FakeXhr.instances.length, 0);
@@ -551,7 +580,7 @@ describe("subidas de archivos", () => {
     const ctrl = new AbortController();
     const p = h.backend.upload(`${BASE}/api/up`, file, { signal: ctrl.signal });
     ctrl.abort();
-    const e = await p.catch((x) => x);
+    const e = await fail(p);
     assert.match(e.message, /cancelada/);
     assert.equal(xhr().aborted, true);
   });

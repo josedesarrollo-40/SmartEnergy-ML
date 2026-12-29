@@ -19,18 +19,16 @@ export function BackendWaitScreen({
 }) {
   const { status, since } = snapshot;
   const active = status !== "online";
-  const [visible, setVisible] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
+  // Se derivan de la espera actual (`since`) para no llamar a setState en el cuerpo del efecto.
+  const [shownFor, setShownFor] = useState<number | null>(null);
+  const [tickNow, setTickNow] = useState(0);
+  const visible = active && shownFor === since;
+  const elapsed = active && since != null && tickNow > 0 ? Math.max(0, Math.floor((tickNow - since) / 1000)) : 0;
 
   useEffect(() => {
-    if (!active) {
-      setVisible(false);
-      setElapsed(0);
-      return;
-    }
-    const start = since ?? Date.now();
-    const show = setTimeout(() => setVisible(true), Math.max(0, SHOW_AFTER_MS - (Date.now() - start)));
-    const tick = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
+    if (!active || since == null) return;
+    const show = setTimeout(() => setShownFor(since), Math.max(0, SHOW_AFTER_MS - (Date.now() - since)));
+    const tick = setInterval(() => setTickNow(Date.now()), 1000);
     return () => {
       clearTimeout(show);
       clearInterval(tick);
